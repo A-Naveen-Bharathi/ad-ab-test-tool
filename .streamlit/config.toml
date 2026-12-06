@@ -1,0 +1,17 @@
+[server]
+maxUploadSize = 10   # MB; 10,000 rows is under 1 MB
+
+[client]
+showErrorDetails = "none"   # visitors never see code or tracebacks
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "light"
+primaryColor = "#4338CA"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F3F4FA"
+textColor = "#1E2233"
+borderColor = "#E3E5F0"
+baseRadius = "0.7rem"
