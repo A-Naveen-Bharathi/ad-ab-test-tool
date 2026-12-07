@@ -1,7 +1,0 @@
-line-length = 120
-
-[lint]
-select = ["E", "F", "W", "B", "S", "UP"]
-
-[lint.per-file-ignores]
-"test_*.py" = ["S", "E501", "E731"]

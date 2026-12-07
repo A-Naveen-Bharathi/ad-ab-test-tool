@@ -113,7 +113,7 @@ class Sandbox(unittest.TestCase):
     def test_the_test_label_no_longer_carries_the_campaign_name(self):
         page = self.page()
         self.assertFalse([b for b in page.selectbox if b.label == "Test to run"])
-        line = next(m.value for m in page.markdown if "Change it in step 1" in m.value)
+        line = next(m.value for m in page.markdown if "Change it in the box above the tabs" in m.value)
         self.assertIn("Search", line)    # the campaign is shown once, in its own line, not inside the test label
 
     def test_any_campaign_can_be_tested_and_each_stage_runs(self):
@@ -190,15 +190,35 @@ class DeepDiveFilters(unittest.TestCase):
         self.assertEqual(weeks.value, ("W1", "W22"))
         weeks.set_value(("W5", "W12")).run()
         self.assertEqual(len(page.exception), 0)
-        platform = next(m for m in page.multiselect if m.label == "Platform")
-        platform.set_value(["LinkedIn"]).run()
-        self.assertEqual(len(page.exception), 0)
-        campaign = next(m for m in page.multiselect if m.label == "Campaign")
-        self.assertTrue(all(name.startswith("LinkedIn") for name in campaign.options))
         next(b for b in page.button if b.label == "Reset filters").click().run()
         self.assertEqual(len(page.exception), 0)
         self.assertEqual(next(s for s in page.select_slider if s.label == "Week range").value, ("W1", "W22"))
-        self.assertEqual(len(next(m for m in page.multiselect if m.label == "Platform").value), 3)
+
+    def test_one_campaign_choice_serves_the_deep_dive_and_the_ab_tests(self):
+        page = self.page()
+        self.assertEqual(len([b for b in page.selectbox if b.label == "Campaign"]), 1)
+        self.assertEqual(len([b for b in page.selectbox if b.label == "Platform"]), 1)
+        self.assertFalse(page.multiselect)
+        platform = next(b for b in page.selectbox if b.label == "Platform")
+        platform.select("LinkedIn").run()
+        self.assertEqual(len(page.exception), 0)
+        campaign = next(b for b in page.selectbox if b.label == "Campaign")
+        picked = campaign.options[2].replace("  (Suggested)", "")
+        campaign.select_index(2).run()
+        self.assertEqual(len(page.exception), 0)
+        text = " ".join(m.value for m in page.markdown)
+        # the deep dive and the sandbox both name the one chosen campaign
+        self.assertGreaterEqual(text.count(f"LinkedIn {picked}".replace("_", "\\_")), 2)
+
+    def test_scorecards_show_the_whole_campaign_not_a_trimmed_set(self):
+        from analysis import analyse
+        page = self.page()
+        result = analyse(Path(__file__).with_name("dummy_all_reasons.csv").read_bytes())
+        platform = next(b for b in page.selectbox if b.label == "Platform").value
+        campaign = next(b for b in page.selectbox if b.label == "Campaign").value.replace("  (Suggested)", "")
+        segment = next(s for s in result["segments"] if s["platform"] == platform and s["audience"] == campaign)
+        spend = [m.value for m in page.metric if m.label == "Spend"][-1]   # the deep dive card, after the Overview's
+        self.assertEqual(spend, f"₹{segment['spend_inr']:,.0f}")
 
     def test_including_immature_weeks_extends_the_range(self):
         page = self.page()
