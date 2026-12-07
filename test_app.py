@@ -113,7 +113,7 @@ class Sandbox(unittest.TestCase):
     def test_the_test_label_no_longer_carries_the_campaign_name(self):
         page = self.page()
         self.assertFalse([b for b in page.selectbox if b.label == "Test to run"])
-        line = next(m.value for m in page.markdown if "Change it in the box above the tabs" in m.value)
+        line = next(m.value for m in page.markdown if "Change it in step 1" in m.value)
         self.assertIn("Search", line)    # the campaign is shown once, in its own line, not inside the test label
 
     def test_any_campaign_can_be_tested_and_each_stage_runs(self):
@@ -196,19 +196,24 @@ class DeepDiveFilters(unittest.TestCase):
 
     def test_one_campaign_choice_serves_the_deep_dive_and_the_ab_tests(self):
         page = self.page()
-        self.assertEqual(len([b for b in page.selectbox if b.label == "Campaign"]), 1)
-        self.assertEqual(len([b for b in page.selectbox if b.label == "Platform"]), 1)
         self.assertFalse(page.multiselect)
-        platform = next(b for b in page.selectbox if b.label == "Platform")
+        # one pair of boxes in each tab, both showing the one saved choice
+        for label in ("Platform", "Campaign"):
+            boxes = [b for b in page.selectbox if b.label == label]
+            self.assertEqual(len(boxes), 2)
+            self.assertEqual(boxes[0].value, boxes[1].value)
+        platform = [b for b in page.selectbox if b.label == "Platform"][1]   # change it in the A/B tab
         platform.select("LinkedIn").run()
         self.assertEqual(len(page.exception), 0)
-        campaign = next(b for b in page.selectbox if b.label == "Campaign")
-        picked = campaign.options[2].replace("  (Suggested)", "")
+        platforms = [b for b in page.selectbox if b.label == "Platform"]
+        self.assertEqual([p.value for p in platforms], ["LinkedIn", "LinkedIn"])
+        campaign = [b for b in page.selectbox if b.label == "Campaign"][0]  # change it in the deep dive tab
+        picked = campaign.options[2]
         campaign.select_index(2).run()
         self.assertEqual(len(page.exception), 0)
+        self.assertEqual([b.value for b in page.selectbox if b.label == "Campaign"], [picked, picked])
         text = " ".join(m.value for m in page.markdown)
-        # the deep dive and the sandbox both name the one chosen campaign
-        self.assertGreaterEqual(text.count(f"LinkedIn {picked}".replace("_", "\\_")), 2)
+        self.assertIn(picked.replace("  (Suggested)", "").replace("_", "\\_"), text)
 
     def test_scorecards_show_the_whole_campaign_not_a_trimmed_set(self):
         from analysis import analyse

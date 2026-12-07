@@ -308,7 +308,7 @@ def trend_chart(data, order, key, label, kind, names, dip_start):
 
 
 def show_deep_dive(result, timings, picked):
-    """Week-by-week view of the campaign picked at the top of the page, with week filters like a dashboard."""
+    """Week-by-week view of the picked campaign, with week filters like a dashboard."""
     ss = st.session_state
     ss.setdefault("dd_immature", False)
     week_list = sorted({r["week"] for r in usable_rows(result, ss["dd_immature"])}, key=week_order)
@@ -322,8 +322,7 @@ def show_deep_dive(result, timings, picked):
     # One strip of controls across the top, like the filter bar of a Looker Studio (Data Studio) report
     with st.container(border=True):
         top = st.columns([3, 1])
-        top[0].markdown(f"**{plain(picked['name'])}** :gray[is the campaign picked above the tabs, the same one "
-                        "used in A/B tests. Filters change the scorecards, charts and week table. "
+        top[0].markdown("**Filters** :gray[change the scorecards, charts and week table. "
                         "The dip check always reads every mature week.]")
         top[1].button("Reset filters", on_click=reset_filters, width="stretch")
         f1, f2 = st.columns([3, 1])
@@ -454,8 +453,9 @@ total = result["total"]
 timings = all_timings(result)
 
 
-def pick_campaign():
-    """One campaign choice for the deep dive and the A/B tests. Campaigns with a cost problem come first."""
+def campaign_options():
+    """The one saved campaign choice, kept valid. Used by the deep dive and the A/B tests.
+    Returns (platforms, {label: campaign}). Campaigns with a cost problem come first."""
     ss = st.session_state
     suggested = {s["name"]: n for n, s in enumerate(problem)}
     platforms = list(dict.fromkeys([s["platform"] for s in problem] + [s["platform"] for s in result["segments"]]))
@@ -465,18 +465,36 @@ def pick_campaign():
                   key=lambda s: (0, suggested[s["name"]]) if s["name"] in suggested
                   else (1, -(s["cost_per_qualified_meeting"] or 0)))
     labels = {s["audience"] + ("  (Suggested)" if s["name"] in suggested else ""): s for s in here}
-    if ss.get("pick_campaign") not in labels:   # another platform or a new file removes the saved choice
+    if ss.get("pick_campaign") not in labels:      # another platform or a new file removes the saved choice
         ss["pick_campaign"] = next(iter(labels))
-    with st.container(border=True):
-        a, b = st.columns(2)
-        a.selectbox("Platform", platforms, key="pick_platform")
-        b.selectbox("Campaign", list(labels), key="pick_campaign",
-                    help="Used in Campaign deep dive and A/B tests. Suggested campaigns have a cost problem and "
-                         "are listed first. Any campaign can be chosen.")
-    return labels[ss["pick_campaign"]]
+    return platforms, labels
 
 
-picked = pick_campaign() if result["segments"] else None
+def campaign_picker(prefix, platforms, labels):
+    """Platform and Campaign boxes. Each tab has its own copy (prefix), and all copies show the one saved choice."""
+    ss = st.session_state
+
+    def platform_changed():
+        ss["pick_platform"], ss["pick_campaign"] = ss[f"{prefix}_platform"], None
+
+    def campaign_changed():
+        ss["pick_campaign"] = ss[f"{prefix}_campaign"]
+
+    a, b = st.columns(2)
+    a.selectbox("Platform", platforms, key=f"{prefix}_platform", on_change=platform_changed)
+    b.selectbox("Campaign", list(labels), key=f"{prefix}_campaign", on_change=campaign_changed,
+                help="The same choice is used in Campaign deep dive and A/B tests. Suggested campaigns have a cost "
+                     "problem and are listed first. Any campaign can be chosen.")
+
+
+if result["segments"]:
+    platform_choices, label_choices = campaign_options()
+    for box in ("dd", "ab"):   # every copy of the boxes starts from the one saved choice
+        st.session_state[f"{box}_platform"] = st.session_state["pick_platform"]
+        st.session_state[f"{box}_campaign"] = st.session_state["pick_campaign"]
+    picked = label_choices[st.session_state["pick_campaign"]]
+else:
+    picked = None
 overview, deep, testing, ai, checks = st.tabs(
     ["Overview", "Campaign deep dive", "A/B tests", "AI explanation", "Data checks"])
 
@@ -516,6 +534,8 @@ with overview:
 
 with deep:
     if picked:
+        with st.container(border=True):
+            campaign_picker("dd", platform_choices, label_choices)
         show_deep_dive(result, timings, picked)
 
 tests, ideas = [], []
@@ -531,12 +551,11 @@ with testing:
                    "Cost per qualified meeting (₹)": inr(s["cost_per_qualified_meeting"]),
                    "Extra spend (₹)": inr(s["excess_spend"])} for n, s in enumerate(problem[:SHOW_ROWS], 1)])
     if result["segments"]:
-        st.subheader("1. The campaign")
+        st.subheader("1. Choose a campaign")
+        campaign_picker("ab", platform_choices, label_choices)
         chosen = picked
-        flagged = chosen["name"] in {p["name"] for p in problem}
-        status_note = "has a cost problem" if flagged else "has no cost problem flag"
-        st.markdown(f"**{plain(chosen['name'])}** {status_note}. To test another campaign, change it in the box "
-                    "above the tabs. The same choice is used in Campaign deep dive.")
+        if chosen["name"] not in {p["name"] for p in problem}:
+            st.caption("This campaign has no cost problem flag. It can still be tested.")
         # Test length is set in step 4 (the sandbox). Its last value is read here so the stop rule follows it.
         needed_weeks = weeks_to_detect_doubling(chosen["qualified_meetings"] / chosen["weeks"]) or 0
         # the slider reaches the weeks the stop rule asks for
@@ -595,7 +614,7 @@ with testing:
         st.error("SIMULATED: these are not real campaign results. The change you assume is an assumption, and "
                  "the effect on cost per meeting is worked out from it. The stop rule above applies.")
         segment = chosen
-        st.markdown(f"**Campaign:** {plain(segment['name'])}. Change it in the box above the tabs.")
+        st.markdown(f"**Campaign:** {plain(segment['name'])}. Change it in step 1.")
         # Weak stages come first and are marked Suggested. If none is clearly weak, the largest gap is suggested.
         stages = findings_for(result, segment)
         suggested_stages = sorted((f for f in stages if f["weak"]), key=lambda f: -f["worse_by"]) or weakest(stages)[:1]
