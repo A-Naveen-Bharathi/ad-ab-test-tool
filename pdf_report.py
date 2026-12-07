@@ -138,9 +138,10 @@ class _Report(FPDF):
                 self.ln(1.5)
                 self.text_block(title, 10, bold=True, colour=BRAND_DARK, gap=0.8)
             for line in body.splitlines():
+                nested = line.startswith("  ")
                 line = line.lstrip("#").strip().replace("**", "").replace("`", "")
                 if line.startswith(("- ", "* ")):
-                    line = "•  " + line[2:]
+                    line = ("      –  " if nested else "•  ") + line[2:]
                 self.text_block(line, 9, gap=0.8)
 
 

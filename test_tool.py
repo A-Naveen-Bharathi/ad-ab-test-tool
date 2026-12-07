@@ -923,6 +923,20 @@ class Sarvam(unittest.TestCase):
             ("A/B tests", "- Run test 1.")])
         self.assertEqual(ex.sections("No headings here."), [("", "No headings here.")])
 
+    def test_sub_bullets_for_each_campaign_are_kept(self):
+        text = ("## Google Ads\n- **Campaigns to scale:**\n  - **A**: \u20b91,375 per meeting.\n"
+                "    - **B**: \u20b92,647 per meeting.\n  * **How to scale:** raise the budget in steps.\n"
+                "- **Campaigns to watch closely (edge cases):** None.")
+        self.assertEqual(ex.sections(text), [("Google Ads", "\n".join([
+            "- **Campaigns to scale:**", "  - **A**: \u20b91,375 per meeting.", "  - **B**: \u20b92,647 per meeting.",
+            "  - **How to scale:** raise the budget in steps.",
+            "- **Campaigns to watch closely (edge cases):** None."]))])
+
+    def test_prompt_asks_for_one_campaign_per_bullet_and_no_repeats(self):
+        for text in ("sub-bullet", "Never put two campaigns in one bullet", "Never repeat a sentence",
+                     "Bottom line", "How to scale:", "Run first:", "Never calculate"):
+            self.assertIn(text, ex.SYSTEM)
+
     def test_failures(self):
         for kwargs in [{"status": 403}, {"status": 429}, {"content": None, "finish": "length"}]:
             with self.reply(**kwargs), self.assertRaises(ex.ExplainError) as caught:
